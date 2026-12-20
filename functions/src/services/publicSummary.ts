@@ -49,6 +49,7 @@ export function usablePublicSummary(s: unknown): string | null {
 export async function publicServiceSummary(
   brief: string,
   client: Pick<Anthropic, 'messages'> | null = getClient(),
+  promptText: string = brief, // what the model reads: the digest of a long request (briefDigest.ts)
 ): Promise<{ summary: string; source: 'model' | 'script' }> {
   const fallback = { summary: fallbackPublicSummary(brief), source: 'script' as const };
   if (!client || !brief.trim()) return fallback;
@@ -60,7 +61,7 @@ export async function publicServiceSummary(
         system: SYSTEM,
         tools: [TOOL],
         tool_choice: { type: 'tool', name: 'return_summary' },
-        messages: [{ role: 'user', content: `<request>\n${brief}\n</request>` }],
+        messages: [{ role: 'user', content: `<request>\n${promptText}\n</request>` }],
       },
       { timeout: 60_000 },
     );

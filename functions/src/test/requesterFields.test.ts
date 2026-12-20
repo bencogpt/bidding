@@ -81,7 +81,7 @@ test('details schema rejects unknown keys, bad numbers, empty and over-long text
   bad({ contract_years: 1.5 });
   bad({ contract_years: 31 });
   bad({ service_name: '' });
-  bad({ service_name: 'x'.repeat(201) });
+  bad({ service_name: 'x'.repeat(501) }); // the name runs to SERVICE_NAME_MAX (500)
   bad({ service_name: 'שירות {{MAP_TARGET}}' });
 });
 

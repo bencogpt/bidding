@@ -12,8 +12,10 @@ import { now } from '../lib/admin.js';
 import type { Caller } from '../lib/context.js';
 import { auditRepo, bidRequestsRepo, researchDraftsRepo, researchRepo } from '../repositories.js';
 import { COMPARE_MODEL, getClient, toolInput } from './aiService.js';
+import { briefForPrompt } from './briefDigest.js';
 
 const MAX_QUERIES = 6;
+const MAX_SENSITIVE_TERMS = 60;
 const MAX_SEARCHES = 8;
 const MAX_CONTINUATIONS = 3; // web search may pause a long turn ("pause_turn"); we resume a few times
 
@@ -141,7 +143,7 @@ export async function runRequestResearch(
     if (r.status === 'failed') r.error = 'Claude API key not configured';
     return finish(r, caller);
   }
-  await researchInto(r, req.brief, client, serial);
+  await researchInto(r, await briefForPrompt(req.brief), client, serial);
   return finish(r, caller);
 }
 
@@ -161,7 +163,7 @@ export async function runDraftResearch(
     if (r.status === 'failed') r.error = 'Claude API key not configured';
   } else {
     r.model = COMPARE_MODEL;
-    await researchInto(r, briefWithDetails(input.brief, input.details), client, '');
+    await researchInto(r, briefWithDetails(await briefForPrompt(input.brief), input.details), client, '');
   }
   await researchDraftsRepo.save(r);
   await auditRepo.append({
@@ -194,7 +196,8 @@ async function researchInto(
     const profile = toolInput<{ category?: string; queries?: string[]; sensitiveTerms?: string[] }>(
       await client.messages.create({
         model: COMPARE_MODEL,
-        max_tokens: 2000,
+        // Long requests list many identifying terms; 2000 tokens cut the profile short (seen in prod).
+        max_tokens: 4000,
         tools: [
           {
             name: 'return_profile',
@@ -211,7 +214,7 @@ async function researchInto(
                 sensitiveTerms: {
                   type: 'array',
                   items: { type: 'string' },
-                  description: 'Every identifying term in the brief: organisation, unit, place, person, system name, project name, classification, number.',
+                  description: `The identifying terms in the brief (at most ${MAX_SENSITIVE_TERMS}, most specific first): organisation, unit, place, person, system name, project name, classification, number.`,
                 },
               },
               required: ['category', 'queries', 'sensitiveTerms'],

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BRIEF_MAX_LENGTH, pageCount } from '@obms/shared';
+import { BRIEF_MAX_LENGTH, BRIEF_MAX_PAGES, pageCount } from '@obms/shared';
 import { plainToRich, richToPlain, sanitizeRich } from '../lib/richText';
 
-const MAX_PAGES = 5;
+const MAX_PAGES = BRIEF_MAX_PAGES;
 
 const Icon = ({ children }: { children: ReactNode }) => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -12,7 +12,7 @@ const Icon = ({ children }: { children: ReactNode }) => (
 );
 const Sep = () => <span className="mx-2 h-5 w-px bg-black/10" />;
 
-// A large writing window for long answers (up to five pages), with the formatting bar of the UX prototype: bold,
+// A large writing window for long answers (up to BRIEF_MAX_PAGES pages), with the formatting bar of the UX prototype: bold,
 // italic, underline, alignment, lists, text size, undo and redo. The request itself stays plain text (lists keep
 // their bullet or number); the formatting is handed back separately for the summary. Closing keeps the draft.
 export default function BigEditor({
@@ -165,7 +165,7 @@ export default function BigEditor({
           suppressContentEditableWarning
           role="textbox"
           aria-multiline="true"
-          data-ph={t('req.bigPlaceholder')}
+          data-ph={t('req.bigPlaceholder', { max: MAX_PAGES })}
           className="min-h-0 flex-1 overflow-auto bg-surface px-[26px] py-5 text-[15px] leading-[1.9] outline-none empty:before:text-tx-soft empty:before:content-[attr(data-ph)] [&_ol]:my-1.5 [&_ol]:list-decimal [&_ol]:ps-6 [&_ul]:my-1.5 [&_ul]:list-disc [&_ul]:ps-6"
           onInput={changed}
           onPaste={(e) => {

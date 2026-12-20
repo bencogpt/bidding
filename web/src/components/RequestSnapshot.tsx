@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { REQUESTER_FIELDS, ROLE_HE, splitRequestBrief, type BidRequestDoc } from '@obms/shared';
+import { BRIEF_EXCERPT_MAX, REQUESTER_FIELDS, ROLE_HE, pageCount, splitRequestBrief, type BidRequestDoc } from '@obms/shared';
+import { api } from '../lib/api';
 import PersonChip from './agent/PersonChip';
 
 const MONEY_KEYS = new Set(['annual_budget']);
@@ -11,7 +13,26 @@ const MONEY_KEYS = new Set(['annual_budget']);
  */
 export default function RequestSnapshot({ request, sentAt, id }: { request: BidRequestDoc; sentAt: string; id?: string }) {
   const { t } = useTranslation();
-  const { description, sections } = splitRequestBrief(request.brief);
+  // A long request keeps only its excerpt on the document (briefPath = the full text in Storage); its
+  // clarifications, notes and chosen recommendations are at the end, so the full text is loaded.
+  const [full, setFull] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    setFull(null);
+    if (!request.briefPath) return;
+    let live = true;
+    api
+      .getRequestBrief({ serial: request.serial })
+      .then((r) => live && setFull(r.brief))
+      .catch(() => undefined); // the excerpt stays on screen
+    return () => {
+      live = false;
+    };
+  }, [request.serial, request.briefPath]);
+  const text = full ?? request.brief;
+  const { description, sections } = splitRequestBrief(text);
+  const shown = description || text;
+  const long = shown.length > BRIEF_EXCERPT_MAX;
   const details = request.details as Record<string, unknown> | undefined;
   const rows = REQUESTER_FIELDS.filter((f) => String(details?.[f.key] ?? '').trim() !== '');
   const recs = sections['המלצות שנבחרו:'] ?? [];
@@ -51,7 +72,17 @@ export default function RequestSnapshot({ request, sentAt, id }: { request: BidR
         )}
         <div className={rows.length ? 'mt-4 border-t border-dashed border-black/10 pt-4' : ''}>
           <div className="mb-1 text-xs text-tx-soft">{t('req.scopeLabel')}</div>
-          <div className="whitespace-pre-wrap text-sm leading-relaxed">{description || request.brief}</div>
+          <div className="whitespace-pre-wrap text-sm leading-relaxed">
+            {long && !expanded ? `${shown.slice(0, BRIEF_EXCERPT_MAX)}…` : shown}
+          </div>
+          {request.briefPath && full === null && (
+            <div className="mt-2 text-xs text-tx-soft">{t('req.loadingFull')}</div>
+          )}
+          {long && full !== null && (
+            <button type="button" className="btn btn-sm mt-2" onClick={() => setExpanded((v) => !v)}>
+              {expanded ? t('req.showLess') : t('req.showFull', { n: pageCount(shown) })}
+            </button>
+          )}
         </div>
       </div>
 

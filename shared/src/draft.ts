@@ -8,7 +8,7 @@
 // Requirement research: when a request is opened, an agent searches the web — with generic queries
 // only, never the organisation's details — for similar procurements and suggests features.
 import { z } from 'zod';
-import { BRIEF_MAX_LENGTH } from './schemas.js';
+import { COMPOSED_BRIEF_MAX } from './schemas.js';
 import { agentDetailsSchema } from './requestAgent.js';
 
 // 'generating': claimed by one generateDocument call, so a double click can't create two documents.
@@ -95,7 +95,7 @@ export interface ResearchSummary {
 
 /** The request as typed so far (never the budget: agentDetailsSchema has none). */
 export const researchDraftInput = z
-  .object({ brief: z.string().min(3).max(BRIEF_MAX_LENGTH), details: agentDetailsSchema })
+  .object({ brief: z.string().min(3).max(COMPOSED_BRIEF_MAX), details: agentDetailsSchema })
   .strict();
 export type ResearchDraftInput = z.infer<typeof researchDraftInput>;
 

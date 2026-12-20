@@ -18,6 +18,8 @@ export interface RequesterField {
 export const BUDGET_MIN = 240000;
 
 export const REQUESTER_TEXT_MAX = 200;
+/** The service name may run longer than the other short answers. */
+export const SERVICE_NAME_MAX = 500;
 export const REQUESTER_TEXTAREA_MAX = 1000;
 
 // Order and wording follow the procurement spreadsheet ("add to the requester as follow-up questions").
@@ -79,7 +81,7 @@ function valueSchema(f: RequesterField) {
     .string()
     .trim()
     .min(1)
-    .max(f.type === 'textarea' ? REQUESTER_TEXTAREA_MAX : REQUESTER_TEXT_MAX)
+    .max(f.key === 'service_name' ? SERVICE_NAME_MAX : f.type === 'textarea' ? REQUESTER_TEXTAREA_MAX : REQUESTER_TEXT_MAX)
     .refine((s) => !s.includes('{{'), 'placeholder text is not allowed');
 }
 

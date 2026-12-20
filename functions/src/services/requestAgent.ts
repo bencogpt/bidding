@@ -4,6 +4,7 @@
 // The budget never reaches this file: the input schema is strict and has no such field (GLOBAL_RULES G6).
 import type Anthropic from '@anthropic-ai/sdk';
 import {
+  clipForPrompt,
   finishTurn,
   mergeExtracted,
   sanitizeModelOutput,
@@ -15,6 +16,8 @@ import { toolInput } from './aiService.js';
 
 const AGENT_MODEL = process.env.ANTHROPIC_AGENT_MODEL ?? 'claude-sonnet-4-6';
 const TIMEOUT_MS = 20_000;
+// Each chat turn needs to see which details the request already answers, not all 200 pages of it.
+const AGENT_BRIEF_MAX = 12000;
 
 const SYSTEM =
   'You help an Israeli public-sector requester open a procurement request (בל"מ). Reply ONLY through the ' +
@@ -105,7 +108,7 @@ export async function requestAgentTurn(
         system: SYSTEM,
         tools: [TOOL],
         tool_choice: { type: 'tool', name: 'return_request_turn' },
-        messages: [{ role: 'user', content: JSON.stringify(input) }],
+        messages: [{ role: 'user', content: JSON.stringify({ ...input, brief: clipForPrompt(input.brief, AGENT_BRIEF_MAX) }) }],
       },
       { timeout: TIMEOUT_MS },
     );

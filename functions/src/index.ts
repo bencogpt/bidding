@@ -4,6 +4,7 @@ import { setGlobalOptions } from 'firebase-functions/v2';
 import {
   createTenderInput,
   createBidRequestInput,
+  getRequestBriefInput,
   assistRequestInput,
   recommendationsInput,
   grantAccessInput,
@@ -199,6 +200,7 @@ import { documentGate, DOCUMENT_GATE_MESSAGE_HE } from './services/draftCalc.js'
 import { contextDiff } from './services/versionDiff.js';
 import { runDraftResearch, runRequestResearch } from './services/requestResearch.js';
 import { publicServiceSummary } from './services/publicSummary.js';
+import { briefForPrompt } from './services/briefDigest.js';
 import { docHash } from './services/supervisorChecks.js';
 import { templateHash } from './services/supervisorChecks.js';
 import { computeCaseScore, refreshCaseScore } from './services/scoreService.js';
@@ -590,20 +592,35 @@ export const rerunRequestResearch = onCall(
 // next question. At most AGENT_CALLS_PER_HOUR model calls per user per hour; over that the scripted answer is
 // returned instead of an error. The budget is not part of the input (strict schema).
 const AGENT_CALLS_PER_HOUR = 30;
-export const assistRequest = onCall({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 60 }, async (req) => {
+export const assistRequest = onCall({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 120 }, async (req) => {
   const caller = requireRole(req, 'requester', 'tender_manager');
   const input = parseInput(assistRequestInput, req.data);
   const allowed = await agentUsageRepo.take(caller.uid, AGENT_CALLS_PER_HOUR, 3_600_000, Date.now());
   return requestAgentTurn(input, allowed ? getClient() : null);
 });
 
+// The whole text of a request. A long one (over 20 pages) keeps only its excerpt on the document, which
+// is what the screen reads; this returns the full text, to the same people who may read the request.
+export const getRequestBrief = onCall(async (req) => {
+  const caller = requireInternal(req);
+  const input = parseInput(getRequestBriefInput, req.data);
+  const bidReq = await bidRequestsRepo.get(input.serial);
+  if (!bidReq) throw new HttpsError('not-found', 'הבקשה לא נמצאה.');
+  if (caller.role !== 'tender_manager' && bidReq.requesterUid !== caller.uid) {
+    throw new HttpsError('permission-denied', 'אין הרשאה לבקשה זו.');
+  }
+  return { brief: bidReq.brief };
+});
+
 // Notes and ideas that sharpen a request before it is sent to procurement ("המלצות לשיפור ודיוק"). Counts against
 // the same hourly limit as the request agent; over it, the fixed suggestions are returned instead of an error.
-export const requestRecommendations = onCall({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 90 }, async (req) => {
+// A long request (over 20 pages) is read as its digest, built once and cached (briefDigest.ts).
+export const requestRecommendations = onCall({ secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 300 }, async (req) => {
   const caller = requireRole(req, 'requester', 'tender_manager');
   const input = parseInput(recommendationsInput, req.data);
   const allowed = await agentUsageRepo.take(caller.uid, AGENT_CALLS_PER_HOUR, 3_600_000, Date.now());
-  return recommendationsFor(input, allowed ? getClient() : null);
+  const client = allowed ? getClient() : null;
+  return recommendationsFor(client ? { ...input, brief: await briefForPrompt(input.brief) } : input, client);
 });
 
 // ---- Tenders ----
@@ -614,7 +631,7 @@ export const requestRecommendations = onCall({ secrets: ['ANTHROPIC_API_KEY'], t
 // If anything fails, the generated document is discarded and nothing remains. A retried submission
 // (same requestId) returns the case it already created instead of making a copy. The supervisor
 // check runs right after, from the case page — creation itself takes seconds, not minutes.
-export const createTender = onCall({ secrets: DOCS_SECRETS, timeoutSeconds: 120 }, async (req) => {
+export const createTender = onCall({ secrets: DOCS_SECRETS, timeoutSeconds: 300 }, async (req) => {
   const caller = requireManager(req);
   const input = parseInput(createTenderInput, req.data);
   const requestId = input.requestId ?? null;
@@ -679,7 +696,9 @@ export const createTender = onCall({ secrets: DOCS_SECRETS, timeoutSeconds: 120 
   const requester = teamUsers.find((u) => u.role === 'requester');
   const serial = bidReq.serial;
   // The service description in the document is public: rewritten for suppliers, never the raw request.
-  const publicBrief = needsPublicBrief(template) ? (await publicServiceSummary(bidReq.brief)).summary : undefined;
+  const publicBrief = needsPublicBrief(template)
+    ? (await publicServiceSummary(bidReq.brief, undefined, await briefForPrompt(bidReq.brief))).summary
+    : undefined;
   const { publicParams, internalParams } = buildCaseParams(template, askedWithDetails, {
     serial,
     request: bidReq,
@@ -1062,7 +1081,9 @@ export const regenerateDocument = onCall(
     if (!template) throw new HttpsError('failed-precondition', `אין תבנית לסוג המכרז: ${tender.type}`);
     const bidReq = tender.serial ? await bidRequestsRepo.get(tender.serial) : null;
     const publicBrief =
-      needsPublicBrief(template) && bidReq ? (await publicServiceSummary(bidReq.brief)).summary : currentPublicBrief(template, tender.params);
+      needsPublicBrief(template) && bidReq
+        ? (await publicServiceSummary(bidReq.brief, undefined, await briefForPrompt(bidReq.brief))).summary
+        : currentPublicBrief(template, tender.params);
     const { draftDataHash } = await applyDraftData(caller, tender, template, { tenderId: tender.id }, publicBrief);
     const old = tender.googleDocId ?? tender.docExportPath;
     await tendersRepo.update(tender.id, {
@@ -1946,8 +1967,11 @@ export const draftBid = onCall(
     // The requester's phase 1 answers (never the internal budget) ride along with the brief.
     const bidReq = input.bidRequestId ? await bidRequestsRepo.get(input.bidRequestId) : null;
     if (input.bidRequestId && !bidReq) throw new HttpsError('not-found', 'הבקשה לא נמצאה.');
-    const brief = briefWithDetails(input.brief, bidReq?.details);
-    const draft = await draftBidContent(input.type, brief, template, skills);
+    // The request's own stored text is authoritative: the screen only holds the excerpt of a long one.
+    const baseBrief = bidReq ? bidReq.brief : input.brief;
+    const brief = briefWithDetails(baseBrief, bidReq?.details);
+    // A long request reaches the model as its digest; the full text is kept on the draft record.
+    const draft = await draftBidContent(input.type, briefWithDetails(await briefForPrompt(baseBrief), bidReq?.details), template, skills);
 
     // Keep the raw draft so the supervisor can later tell AI-written values from manager edits.
     const draftId = bidDraftsRepo.newId();

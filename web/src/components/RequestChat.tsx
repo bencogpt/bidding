@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BRIEF_MAX_LENGTH, SCOPE_PAGE_CHARS, pageCount } from '@obms/shared';
+import { BRIEF_MAX_LENGTH, BRIEF_MAX_PAGES, SCOPE_PAGE_CHARS, SERVICE_NAME_MAX, pageCount } from '@obms/shared';
 import type { ChatMsg } from '../lib/useRequestAgent';
 import BigEditor from './BigEditor';
 
-const SHORT_MAX = 1000; // an ordinary answer; only the principal service may run to five pages
+const SHORT_MAX = 1000; // an ordinary answer; only the principal service may run to BRIEF_MAX_PAGES pages
 const CLIP = 400; // a long answer is shown clipped in its bubble
-// Per question: the hint in the input and how long the answer may be (the server caps the name at 200 characters).
+// Per question: the hint in the input and how long the answer may be (the server caps the name at SERVICE_NAME_MAX).
 const HINT: Record<string, string> = {
   service_name: 'req.phName',
   document_classification: 'req.phClass',
@@ -16,7 +16,7 @@ const HINT: Record<string, string> = {
   quality: 'req.phQuality',
 };
 const LIMIT: Record<string, number> = {
-  service_name: 200,
+  service_name: SERVICE_NAME_MAX,
   document_classification: 40,
   budget: 40,
   contract_years: 30,
@@ -251,7 +251,7 @@ export default function RequestChat({
             ref={field}
             rows={1}
             className="min-h-0 flex-1 resize-none bg-transparent px-1 py-1.5 text-sm leading-6 outline-none"
-            placeholder={t(HINT[asking ?? ''] ?? 'req.chatPlaceholder')}
+            placeholder={t(HINT[asking ?? ''] ?? 'req.chatPlaceholder', { max: BRIEF_MAX_PAGES })}
             maxLength={max}
             value={text}
             disabled={disabled || typing}
@@ -300,7 +300,7 @@ export default function RequestChat({
         </div>
         {isScope && (
           <div className={'text-[11px] ' + (over ? 'text-red-600' : 'text-tx-soft')}>
-            {t('req.pagesOf', { n: pageCount(text), max: 5 })} · {t('req.ctrlEnter')}
+            {t('req.pagesOf', { n: pageCount(text), max: BRIEF_MAX_PAGES })} · {t('req.ctrlEnter')}
           </div>
         )}
         {asking === 'service_name' && (

@@ -158,9 +158,9 @@ test('mergeSyncedParams keeps form order, hidden and fill rules across a re-sync
   assert.equal(merged.some((p) => p.key === 'removed_from_doc'), false, 'an ordinary field gone from the doc is dropped');
 });
 
-test('a brief longer than BRIEF_MAX_LENGTH is rejected by createBidRequest and the AI draft', async () => {
-  const { createBidRequestInput, draftBidInput, BRIEF_MAX_LENGTH } = await import('@obms/shared');
-  const ok = 'א'.repeat(BRIEF_MAX_LENGTH);
+test('a request longer than COMPOSED_BRIEF_MAX is rejected by createBidRequest and the AI draft', async () => {
+  const { createBidRequestInput, draftBidInput, COMPOSED_BRIEF_MAX } = await import('@obms/shared');
+  const ok = 'א'.repeat(COMPOSED_BRIEF_MAX);
   const tooLong = ok + 'א';
   const details = { service_name: 'שירות', document_classification: 'בלמ"ס', annual_budget: 240000, contract_years: 1 };
   assert.equal(createBidRequestInput.safeParse({ brief: ok, details }).success, true);

@@ -3,6 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   BRIEF_MAX_LENGTH,
+  BRIEF_MAX_PAGES,
+  COMPOSED_BRIEF_MAX,
+  REQUEST_NOTES_MAX,
   BUDGET_MIN,
   REQUESTER_FIELDS,
   agentDetailsFromFields,
@@ -77,8 +80,10 @@ export default function RequestCreate() {
       );
       return;
     }
+    // The description has its own limit (the editor enforces it); notes and recommendations are added on
+    // top of it, so the joined text is checked against the larger stored limit — never the description's.
     const brief = composeRequestBrief(a.brief, notes, chosen);
-    if (brief.length > BRIEF_MAX_LENGTH) {
+    if (a.brief.length > BRIEF_MAX_LENGTH || brief.length > COMPOSED_BRIEF_MAX) {
       setError(t('req.briefTooLong'));
       return;
     }
@@ -259,7 +264,7 @@ export default function RequestCreate() {
                       />
                     </div>
                     {a.brief.length > BRIEF_MAX_LENGTH * 0.8 && (
-                      <div className="mt-1 text-xs text-red-600">{t('req.pagesOf', { n: pageCount(a.brief), max: 5 })}</div>
+                      <div className="mt-1 text-xs text-red-600">{t('req.pagesOf', { n: pageCount(a.brief), max: BRIEF_MAX_PAGES })}</div>
                     )}
                     {a.brief.trim() && missing === 0 && (
                       <div className="mt-3.5 flex flex-wrap items-center gap-3">
@@ -366,7 +371,7 @@ export default function RequestCreate() {
                   id="rq-notes"
                   className="input min-h-20"
                   value={notes}
-                  maxLength={2000}
+                  maxLength={REQUEST_NOTES_MAX}
                   placeholder={t('req.notesPlaceholder')}
                   onChange={(e) => setNotes(e.target.value)}
                 />

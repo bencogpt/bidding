@@ -13,6 +13,7 @@ import {
   agentDetailsFromFields,
   needsAgent,
   BRIEF_MAX_LENGTH,
+  COMPOSED_BRIEF_MAX,
   SCOPE_PAGE_CHARS,
   pageCount,
   QUALITY_QUESTIONS,
@@ -219,17 +220,19 @@ test('needsAgent: the text is not enough while the agent still has data to ask f
   assert.equal(needsAgent('done'), false);
 });
 
-test('a request may run to five pages: the limit, the page counter and the over-limit check', () => {
-  assert.equal(BRIEF_MAX_LENGTH, 15000);
+test('a request may run to 200 pages: the limit, the page counter and the over-limit check', () => {
+  assert.equal(BRIEF_MAX_LENGTH, 600000);
   assert.equal(SCOPE_PAGE_CHARS, 3000);
-  assert.equal(BRIEF_MAX_LENGTH / SCOPE_PAGE_CHARS, 5);
+  assert.equal(BRIEF_MAX_LENGTH / SCOPE_PAGE_CHARS, 200);
   assert.equal(pageCount(''), 0);
   assert.equal(pageCount('x'), 0.1, 'a little text is never shown as 0');
   assert.equal(pageCount('x'.repeat(3000)), 1);
   assert.equal(pageCount('x'.repeat(4500)), 1.5);
   assert.equal(pageCount('x'.repeat(15000)), 5);
-  assert.ok(assistRequestInput.safeParse(base({ brief: 'x'.repeat(15000) })).success);
-  assert.equal(assistRequestInput.safeParse(base({ brief: 'x'.repeat(15001) })).success, false);
+  assert.equal(pageCount('x'.repeat(600000)), 200);
+  // the agent reads the request with its clarifications appended, so it takes the composed limit
+  assert.ok(assistRequestInput.safeParse(base({ brief: 'x'.repeat(COMPOSED_BRIEF_MAX) })).success);
+  assert.equal(assistRequestInput.safeParse(base({ brief: 'x'.repeat(COMPOSED_BRIEF_MAX + 1) })).success, false);
 });
 
 test('the checklist counts the frame amount only from 240,000', () => {

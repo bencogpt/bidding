@@ -28,3 +28,4 @@ export * from './activityFeed.js';
 export * from './teamChat.js';
 export * from './homeMilestones.js';
 export * from './timeline.js';
+export * from './briefText.js';
