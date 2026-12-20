@@ -52,6 +52,7 @@ import { draftDataHash } from './draftCalc.js';
 import { changeRatio } from './scoreCalc.js';
 import { SUPERVISOR_SKILLS, currentSkillHash, loadGlobalRules, loadSkill } from './skillsRegistry.js';
 import { docHash, normalize, presentLegalSections, runDeterministicChecks } from './supervisorChecks.js';
+import { briefForPrompt } from './briefDigest.js';
 
 const SUPERVISOR_MODEL = process.env.ANTHROPIC_SUPERVISOR_MODEL ?? COMPARE_MODEL;
 const TENDER_TYPES = ['goods', 'service', 'project'] as const;
@@ -290,7 +291,7 @@ export async function aiReview(
               type: 'text' as const,
               text:
                 '## Sources of truth (the ONLY legitimate sources besides the template)\n' +
-                `Original brief: ${provenance?.brief ?? '(none — typed by the bid manager)'}\n` +
+                `Original brief: ${provenance?.brief ? await briefForPrompt(provenance.brief) : '(none — typed by the bid manager)'}\n` +
                 `Title: ${tender.title}\n` +
                 `Parameters (value + G11 source): ${JSON.stringify(publicParams)}\n` +
                 `Submission deadline: ${fmtDate(tender.submissionDeadline) ?? '(not set)'}\n` +

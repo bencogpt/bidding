@@ -3,6 +3,7 @@ import { functions } from './firebase';
 import type {
   CreateTenderInput,
   CreateBidRequestInput,
+  GetRequestBriefInput,
   AssistRequestInput,
   AssistRequestResult,
   RecommendationsInput,
@@ -90,6 +91,7 @@ const call = <I, O>(name: string) => {
 
 export const api = {
   createBidRequest: call<CreateBidRequestInput, { serial: string; duplicate: boolean }>('createBidRequest'),
+  getRequestBrief: call<GetRequestBriefInput, { brief: string }>('getRequestBrief'),
   assistRequest: call<AssistRequestInput, AssistRequestResult>('assistRequest'),
   requestRecommendations: call<RecommendationsInput, RecommendationsResult>('requestRecommendations'),
   createTender: call<

@@ -93,6 +93,26 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "bidRequests",
+      "fieldPath": "brief",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "bidDrafts",
+      "fieldPath": "brief",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "internal",
+      "fieldPath": "brief",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "briefDigests",
+      "fieldPath": "digest",
+      "indexes": []
     }
   ]
 }

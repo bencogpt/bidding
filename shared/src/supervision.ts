@@ -128,7 +128,10 @@ export interface SkillUse {
 export interface BidDraftRecord {
   draftId: string;
   type: TenderType;
-  brief: string;
+  brief: string; // whole text when read through the repository; stored as an excerpt when long (briefPath)
+  briefLength?: number;
+  briefPath?: string; // Storage path of a long text (functions/src/lib/longText.ts)
+  briefSha256?: string;
   model: string;
   status: 'COMPLETE' | 'NEEDS_INPUT' | 'FAILED';
   params: Record<string, string | number>;
@@ -148,7 +151,10 @@ export interface TenderProvenance {
   googleTemplateDocId: string | null;
   draftId: string | null;
   draftType: TenderType | null; // type the AI draft was made for (must equal templateType)
-  brief: string | null; // original brief, never edited
+  brief: string | null; // original brief, never edited (whole text when read through the repository)
+  briefLength?: number;
+  briefPath?: string; // Storage path of a long text (functions/src/lib/longText.ts)
+  briefSha256?: string;
   aiModel: string | null;
   aiStatus: BidDraftRecord['status'] | null;
   skillsUsed: SkillUse[];

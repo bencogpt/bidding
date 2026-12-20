@@ -2,7 +2,7 @@
 // Pure: the sanitiser and the fallback used by the callable, and the types the request screen shares with it.
 // The budget is deliberately absent (GLOBAL_RULES G6): the input has no field for it.
 import { z } from 'zod';
-import { BRIEF_MAX_LENGTH } from './schemas.js';
+import { COMPOSED_BRIEF_MAX } from './schemas.js';
 import { agentDetailsSchema } from './requestAgent.js';
 
 export type RecommendationKind = 'הערה' | 'רעיון';
@@ -21,7 +21,7 @@ const TEXT_MAX = 300;
 
 export const recommendationsInput = z
   .object({
-    brief: z.string().min(3).max(BRIEF_MAX_LENGTH),
+    brief: z.string().min(3).max(COMPOSED_BRIEF_MAX),
     details: agentDetailsSchema,
   })
   .strict();
@@ -144,5 +144,9 @@ export function splitRequestBrief(brief: string): { description: string; section
 export function fallbackPublicSummary(brief: string): string {
   const { description, sections } = splitRequestBrief(brief);
   const reqs = sections['הבהרות מהדורש:'] ?? [];
-  return [description, ...reqs].filter(Boolean).join('\n');
+  // Capped like the model's summary: a 200-page request must not become a 200-page public text.
+  return [description, ...reqs].filter(Boolean).join('\n').slice(0, PUBLIC_SUMMARY_MAX);
 }
+
+/** Longest public summary (the model's and the fallback). */
+export const PUBLIC_SUMMARY_MAX = 4000;

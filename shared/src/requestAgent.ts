@@ -2,7 +2,8 @@
 // fallback and as the sanitiser, and by the request screen for the mandatory-details checklist.
 // The budget (annual_budget) is deliberately absent everywhere in this file (GLOBAL_RULES G6).
 import { z } from 'zod';
-import { BRIEF_MAX_LENGTH } from './schemas.js';
+import { BRIEF_PAGE_CHARS, COMPOSED_BRIEF_MAX } from './schemas.js';
+import { SERVICE_NAME_MAX } from './requesterFields.js';
 import { BUDGET_MIN } from './requesterFields.js';
 
 export const SCOPE_MIN_LENGTH = 60;
@@ -12,7 +13,7 @@ const noPlaceholder = (s: string) => !s.includes('{{');
 
 export const agentDetailsSchema = z
   .object({
-    service_name: z.string().trim().min(1).max(200).refine(noPlaceholder).optional(),
+    service_name: z.string().trim().min(1).max(SERVICE_NAME_MAX).refine(noPlaceholder).optional(),
     document_classification: z.string().trim().min(1).max(40).refine(noPlaceholder).optional(),
     contract_years: z.number().int().min(1).max(30).optional(),
     // the optional answers (never the budget)
@@ -31,7 +32,7 @@ export type AgentDetails = z.infer<typeof agentDetailsSchema>;
 export const assistRequestInput = z
   .object({
     mode: z.enum(['extract', 'chat']),
-    brief: z.string().max(BRIEF_MAX_LENGTH),
+    brief: z.string().max(COMPOSED_BRIEF_MAX),
     details: agentDetailsSchema,
     history: z
       .array(z.object({ role: z.enum(['agent', 'user']), text: z.string().max(1000) }))
@@ -361,8 +362,8 @@ export function agentDetailsFromFields(fields: Record<string, string>, touched: 
 /** In the text mode: while the agent still has data to ask for, the main button continues to the agent instead of sending. */
 export const needsAgent = (asking: string): boolean => asking !== 'quality' && asking !== 'done';
 
-/** About 3,000 characters make a page of the request; BRIEF_MAX_LENGTH is five pages. */
-export const SCOPE_PAGE_CHARS = 3000;
+/** About 3,000 characters make a page of the request; BRIEF_MAX_LENGTH is BRIEF_MAX_PAGES pages. */
+export const SCOPE_PAGE_CHARS = BRIEF_PAGE_CHARS;
 
 /** The length of a text in pages, to one decimal place (a little text is never shown as 0). */
 export function pageCount(text: string): number {

@@ -4,6 +4,7 @@ import { HttpsError } from 'firebase-functions/v2/https';
 import { FieldValue } from 'firebase-admin/firestore';
 import { db, now } from './lib/admin.js';
 import { nextUsage, type UsageWindow } from './lib/rateWindow.js';
+import { packBrief, unpackBrief, dropPackedBrief } from './lib/longText.js';
 import { isInternalRole, formatSerial, withBuiltinFills, SUPERVISION_RUN_STALE_MS } from '@obms/shared';
 import type { TeamRole, TeamApproval, SupervisionRunState, FindingDecisionRecord, TenderStatus } from '@obms/shared';
 import type {
@@ -148,17 +149,21 @@ export const countersRepo = {
 export const bidRequestsRepo = {
   /** Create the request; false (nothing written) if this bid number already exists. */
   async tryCreate(r: BidRequestDoc): Promise<boolean> {
+    // A long text goes to Storage first; the document keeps its excerpt (see lib/longText.ts).
+    const packed = await packBrief(r.brief, `requests/${r.serial}/brief.txt`);
     try {
-      await db.collection('bidRequests').doc(r.serial).create(stripUndefined(r));
+      await db.collection('bidRequests').doc(r.serial).create(stripUndefined({ ...r, ...packed }));
       return true;
     } catch (err) {
+      await dropPackedBrief(packed).catch(() => undefined);
       if ((err as { code?: number }).code === 6) return false; // gRPC ALREADY_EXISTS
       throw err;
     }
   },
+  /** The request with its whole text in `brief`. */
   async get(serial: string): Promise<BidRequestDoc | null> {
     const s = await db.collection('bidRequests').doc(serial).get();
-    return s.exists ? (s.data() as BidRequestDoc) : null;
+    return s.exists ? unpackBrief(s.data() as BidRequestDoc) : null;
   },
   /** The request a previous submit of the same form already created (same user only). */
   async byClientRequestId(uid: string, clientRequestId: string): Promise<BidRequestDoc | null> {
@@ -243,6 +248,7 @@ export const caseCreationRepo = {
   }): Promise<void> {
     const ref = db.collection('tenders').doc(c.tender.id);
     const reqRef = db.collection('bidRequests').doc(c.bidRequestSerial);
+    const provenance = await packProvenance(c.tender.id, c.provenance);
     await db.runTransaction(async (tx) => {
       // Read first: the request must still be open, or a second manager would create a twin.
       const reqSnap = await tx.get(reqRef);
@@ -251,7 +257,7 @@ export const caseCreationRepo = {
       }
       tx.create(ref, c.tender);
       for (const a of c.access) tx.set(ref.collection('access').doc(a.principalId), a);
-      tx.set(ref.collection('internal').doc('provenance'), c.provenance);
+      tx.set(ref.collection('internal').doc('provenance'), provenance);
       if (Object.keys(c.internalParams).length) tx.set(ref.collection('internal').doc('params'), c.internalParams);
       if (c.requestId) {
         // create() fails if this request already committed — a concurrent duplicate can't slip in.
@@ -535,11 +541,13 @@ export const bidDraftsRepo = {
     return db.collection('bidDrafts').doc().id;
   },
   async save(d: BidDraftRecord): Promise<void> {
-    await db.collection('bidDrafts').doc(d.draftId).set(d);
+    const packed = await packBrief(d.brief, `bidDrafts/${d.draftId}/brief.txt`);
+    await db.collection('bidDrafts').doc(d.draftId).set(stripUndefined({ ...d, ...packed }));
   },
+  /** The draft with its whole brief. */
   async get(id: string): Promise<BidDraftRecord | null> {
     const s = await db.collection('bidDrafts').doc(id).get();
-    return s.exists ? (s.data() as BidDraftRecord) : null;
+    return s.exists ? unpackBrief(s.data() as BidDraftRecord) : null;
   },
 };
 
@@ -547,11 +555,12 @@ export const bidDraftsRepo = {
 // provenance: what the tender was built from. params: confidential values (estimate, G6).
 export const internalRepo = {
   async setProvenance(tenderId: string, p: TenderProvenance): Promise<void> {
-    await db.collection('tenders').doc(tenderId).collection('internal').doc('provenance').set(p);
+    await db.collection('tenders').doc(tenderId).collection('internal').doc('provenance').set(await packProvenance(tenderId, p));
   },
+  /** The provenance with its whole original brief. */
   async getProvenance(tenderId: string): Promise<TenderProvenance | null> {
     const s = await db.collection('tenders').doc(tenderId).collection('internal').doc('provenance').get();
-    return s.exists ? (s.data() as TenderProvenance) : null;
+    return s.exists ? unpackBrief(s.data() as TenderProvenance) : null;
   },
   async setParams(tenderId: string, params: Record<string, string | number>): Promise<void> {
     await db.collection('tenders').doc(tenderId).collection('internal').doc('params').set(params);
@@ -738,3 +747,9 @@ export const auditRepo = {
     return q.docs.map((d) => d.data() as AuditDoc).sort((a, b) => b.at - a.at);
   },
 };
+
+/** Provenance as stored: a long original brief is kept under the case's Storage folder. */
+async function packProvenance(tenderId: string, p: TenderProvenance): Promise<TenderProvenance> {
+  if (!p.brief) return p;
+  return stripUndefined({ ...p, ...(await packBrief(p.brief, `tenders/${tenderId}/provenance-brief.txt`)) });
+}

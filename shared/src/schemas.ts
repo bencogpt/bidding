@@ -271,8 +271,19 @@ export type AuditDoc = z.infer<typeof auditDocSchema>;
 
 // ---- Callable function payloads ----
 
-/** Longest tender brief accepted (it is stored on the case and sent to the AI draft). */
-export const BRIEF_MAX_LENGTH = 15000; // about five pages of text
+/** About 3,000 characters make a page of the request. */
+export const BRIEF_PAGE_CHARS = 3000;
+/** Longest request text in pages. Long texts are kept in Storage (not Firestore) and reach the AI as a digest. */
+export const BRIEF_MAX_PAGES = 200;
+/** Longest request text the requester may write (the description itself). */
+export const BRIEF_MAX_LENGTH = BRIEF_MAX_PAGES * BRIEF_PAGE_CHARS;
+/**
+ * Longest stored request: the description plus what the screen appends to it — clarifications from the
+ * agent (up to 20 answers × 1,000), notes (2,000) and the chosen recommendations (6 × 300).
+ */
+export const COMPOSED_BRIEF_MAX = BRIEF_MAX_LENGTH + 30000;
+/** The requester's notes on the summary step. */
+export const REQUEST_NOTES_MAX = 2000;
 
 export const createTenderInput = z.object({
   title: z.string().optional(), // blank: the system names the case from its type and serial
@@ -296,7 +307,12 @@ export const bidRequestDocSchema = z.object({
   serial: z.string(), // 2026-31 — also the document id
   year: z.number(),
   n: z.number(),
+  // Short requests keep the whole text here. Long ones (over BRIEF_INLINE_MAX) keep only the excerpt and
+  // the text lives in Storage at briefPath — a 200-page request does not fit in a Firestore document.
   brief: z.string(),
+  briefLength: z.number().optional(),
+  briefPath: z.string().optional(),
+  briefSha256: z.string().optional(),
   details: requesterDetailsSchema.optional(), // the requester's phase 1 answers (older requests have none)
   requesterUid: z.string(),
   requesterName: z.string(),
@@ -311,16 +327,20 @@ export type BidRequestDoc = z.infer<typeof bidRequestDocSchema> & {
 };
 
 export const createBidRequestInput = z.object({
-  brief: z.string().trim().min(3).max(BRIEF_MAX_LENGTH),
+  brief: z.string().trim().min(3).max(COMPOSED_BRIEF_MAX),
   details: requesterDetailsInputSchema, // the requester's answers to the phase 1 questions
   requestId: z.string().min(8).max(100).optional(), // one per form: a retried submit returns the same request
   researchRunId: z.string().min(8).max(100).optional(), // the web research already run on the summary step
 });
 export type CreateBidRequestInput = z.infer<typeof createBidRequestInput>;
 
+/** The whole text of a long request (the document keeps only its excerpt). */
+export const getRequestBriefInput = z.object({ serial: z.string().regex(/^\d{4}-\d{1,3}$/) }).strict();
+export type GetRequestBriefInput = z.infer<typeof getRequestBriefInput>;
+
 export const draftBidInput = z.object({
   type: tenderTypeSchema,
-  brief: z.string().min(3).max(BRIEF_MAX_LENGTH),
+  brief: z.string().min(3).max(COMPOSED_BRIEF_MAX),
   bidRequestId: z.string().regex(/^\d{4}-\d{1,3}$/).optional(), // its requester answers are added to the brief
 });
 export type DraftBidInput = z.infer<typeof draftBidInput>;
