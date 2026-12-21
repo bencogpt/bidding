@@ -561,7 +561,8 @@ export const researchOnRequestCreated = onDocumentCreated(
 // procurements, shown with the recommendations. Its own, smaller hourly budget — web search costs more.
 const RESEARCH_DRAFTS_PER_HOUR = 5;
 export const researchDraftRequest = onCall(
-  { secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 300 },
+  // web search + a 16k-token structured result (+ one retry if cut short) can pass 300 s
+  { secrets: ['ANTHROPIC_API_KEY'], timeoutSeconds: 540 },
   async (req) => {
     const caller = requireRole(req, 'requester', 'tender_manager');
     const input = parseInput(researchDraftInput, req.data);
@@ -1948,7 +1949,13 @@ export const searchSuppliers = onCall(
     requireInternal(req);
     const input = parseInput(searchSuppliersInput, req.data);
     const tags = input.domainTags ?? [];
+    const started = Date.now();
     const [registered, ext] = await Promise.all([findCandidates(tags), suggestExternalSuppliers(tags, input.type)]);
+    // One line per search, so a report of "no answer" can be told apart from a legitimately empty result.
+    console.info(
+      `searchSuppliers type=${input.type} tags=${tags.length} external=${ext.status}/${ext.suppliers.length} ` +
+        `registered=${registered.length} ms=${Date.now() - started}`,
+    );
     return { registered, external: ext.suppliers, externalStatus: ext.status };
   },
 );

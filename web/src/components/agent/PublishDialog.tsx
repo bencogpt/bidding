@@ -10,6 +10,7 @@ export default function PublishDialog({
   busy,
   onPublish,
   onClose,
+  closeWarning,
   children,
 }: {
   /** Suppliers picked in the dialog. */
@@ -17,13 +18,18 @@ export default function PublishDialog({
   busy?: boolean;
   onPublish: () => void;
   onClose: () => void;
+  /** When set (e.g. an AI search is running), closing asks first; a backdrop click never closes then. */
+  closeWarning?: string;
   children: ReactNode;
 }) {
+  const close = () => {
+    if (!closeWarning || window.confirm(closeWarning)) onClose();
+  };
   const publish = () => {
     if (window.confirm(`לפרסם ל-${count} ספקים?`)) onPublish();
   };
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-ink-900/50 p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 grid place-items-center bg-ink-900/50 p-4" onClick={closeWarning ? undefined : onClose}>
       <div
         role="dialog"
         aria-modal="true"
@@ -36,7 +42,7 @@ export default function PublishDialog({
           <h2 id="publish-title" className="text-base font-semibold">
             פרסום לספקים
           </h2>
-          <button type="button" className="btn btn-quiet btn-sm" onClick={onClose}>
+          <button type="button" className="btn btn-quiet btn-sm" onClick={close}>
             סגור
           </button>
         </div>

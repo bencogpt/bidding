@@ -22,6 +22,7 @@ export default function AccessPanel({
   canManage,
   pendingSupplierIds = [],
   onSelect,
+  onSearchingChange,
 }: {
   tenderId: string;
   tenderType: TenderType;
@@ -33,6 +34,8 @@ export default function AccessPanel({
   pendingSupplierIds?: string[];
   /** Inside the publish dialog (plan G-D6): report the pick; no save button and no permissions list there. */
   onSelect?: (supplierIds: string[]) => void;
+  /** Whether the AI supplier search is running (the dialog then asks before closing). */
+  onSearchingChange?: (searching: boolean) => void;
 }) {
   const { t } = useTranslation();
   const [selSuppliers, setSelSuppliers] = useState<Set<string>>(new Set());
@@ -56,6 +59,7 @@ export default function AccessPanel({
   const [external, setExternal] = useState<ExternalSupplierSuggestion[] | null>(null);
   const [externalStatus, setExternalStatus] = useState<ExternalSearchStatus | null>(null);
   const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
   const [prefill, setPrefill] = useState<{
     name: string;
     domainTags: string[];
@@ -104,12 +108,19 @@ export default function AccessPanel({
 
   const searchExternal = async () => {
     setSearching(true);
+    setSearchError('');
+    onSearchingChange?.(true);
     try {
       const res = await api.searchSuppliers({ type: tenderType, domainTags: tenderDomainTags });
       setExternal(res.external);
       setExternalStatus(res.externalStatus);
+    } catch (e) {
+      // Never a silent blank: a failed call says so (it used to leave the card empty).
+      setExternal(null);
+      setSearchError(`${t('ws.externalError')} ${e instanceof Error ? e.message : ''}`.trim());
     } finally {
       setSearching(false);
+      onSearchingChange?.(false);
     }
   };
 
@@ -191,6 +202,7 @@ export default function AccessPanel({
             </div>
             <p className="mb-2 text-xs text-tx-mute">{t('ws.externalHint')}</p>
             {searching && <div className="text-sm text-tx-soft">{t('ws.externalBusy')}</div>}
+            {!searching && searchError && <div className="text-sm text-red-600">{searchError}</div>}
             {!searching && external === null ? null : !searching && external!.length === 0 ? (
               <div className="text-sm text-tx-mute">{t(`ws.externalStatus.${externalStatus ?? 'none'}`)}</div>
             ) : searching ? null : (

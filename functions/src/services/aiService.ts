@@ -55,6 +55,30 @@ export function toolInput<T>(resp: {
   return block.input as T;
 }
 
+/**
+ * messages.create for a forced tool call, retried once if the tool JSON was cut at max_tokens: the retry
+ * doubles the budget (up to 20,000) and asks for shorter items. Pair with toolInput, which still rejects a
+ * second truncation.
+ */
+export async function createWithRetry(
+  client: Pick<Anthropic, 'messages'>,
+  body: Anthropic.Messages.MessageCreateParamsNonStreaming,
+  options?: Anthropic.RequestOptions,
+): Promise<Anthropic.Messages.Message> {
+  const first = await client.messages.create(body, options);
+  if (first.stop_reason !== 'max_tokens') return first;
+  console.warn(`tool output truncated at max_tokens=${body.max_tokens}; retrying once with a larger budget`);
+  const concise = 'Keep every item short: one concise sentence each, and no more items than the schema allows.';
+  return client.messages.create(
+    {
+      ...body,
+      max_tokens: Math.min(body.max_tokens * 2, 20000), // the SDK rejects non-streaming calls estimated over 10 minutes (~21k)
+      system: [body.system, concise].filter(Boolean).join('\n\n') as string,
+    },
+    options,
+  );
+}
+
 export interface QuestionCluster {
   clusterId: string;
   questionIds: string[];
@@ -529,6 +553,7 @@ export async function draftBidContent(
  * the manager curates before adding to the registry.
  */
 const MAX_SUPPLIERS = 8;
+const EXTERNAL_SEARCH_BUDGET_MS = 260_000; // inside searchSuppliers' 300 s
 
 /**
  * External suppliers to consider, found on the web: Israeli companies with a proven track record with
@@ -558,19 +583,24 @@ export async function suggestExternalSuppliers(
       },
     ];
     const tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: 8 }] as unknown as Anthropic.Messages.Tool[];
+    // One budget for the whole search, inside the callable's 300 s: a slow search ends as 'failed' (shown
+    // to the manager) instead of the function timing out and the screen showing nothing.
+    const deadline = Date.now() + EXTERNAL_SEARCH_BUDGET_MS;
+    const left = () => ({ timeout: Math.max(5_000, deadline - Date.now()), maxRetries: 0 });
     let findings = '';
     const seen: Anthropic.Messages.ContentBlock[] = [];
     for (let i = 0; i <= 3; i++) {
-      const r = await client.messages.create({ model: COMPARE_MODEL, max_tokens: 6000, tools, messages });
+      const r = await client.messages.create({ model: COMPARE_MODEL, max_tokens: 6000, tools, messages }, left());
       seen.push(...r.content);
       findings += r.content.map((b) => (b.type === 'text' ? b.text : '')).join('\n');
       if ((r.stop_reason as string) !== 'pause_turn') break; // a long search turn may pause; resume it
+      if (deadline - Date.now() < 90_000) break; // keep time for structuring what was found
       messages.push({ role: 'assistant', content: r.content as unknown as Anthropic.Messages.ContentBlockParam[] });
     }
     if (!findings.trim()) return { suppliers: [], status: 'none' };
     const sources = new Set(collectSearchUrls(seen));
 
-    const resp = await client.messages.create({
+    const resp = await createWithRetry(client, {
       model: COMPARE_MODEL,
       max_tokens: 10000,
       tools: [
@@ -621,7 +651,7 @@ export async function suggestExternalSuppliers(
             findings,
         },
       ],
-    });
+    }, left());
     const out = toolInput<{ suppliers?: ExternalSupplierSuggestion[] }>(resp);
     const known = (u?: string) => !!u && sources.has(u.trim());
     const suppliers = (out.suppliers ?? []).slice(0, MAX_SUPPLIERS).map((sup) => {

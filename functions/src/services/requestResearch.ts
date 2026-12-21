@@ -11,7 +11,7 @@ import { briefWithDetails, type RequestResearch, type ResearchDraftInput, type R
 import { now } from '../lib/admin.js';
 import type { Caller } from '../lib/context.js';
 import { auditRepo, bidRequestsRepo, researchDraftsRepo, researchRepo } from '../repositories.js';
-import { COMPARE_MODEL, getClient, toolInput } from './aiService.js';
+import { COMPARE_MODEL, createWithRetry, getClient, toolInput } from './aiService.js';
 import { briefForPrompt } from './briefDigest.js';
 
 const MAX_QUERIES = 6;
@@ -194,7 +194,7 @@ async function researchInto(
   try {
     // ---- 1. generic search profile (no web access) ----
     const profile = toolInput<{ category?: string; queries?: string[]; sensitiveTerms?: string[] }>(
-      await client.messages.create({
+      await createWithRetry(client, {
         model: COMPARE_MODEL,
         // Long requests list many identifying terms; 2000 tokens cut the profile short (seen in prod).
         max_tokens: 4000,
@@ -289,9 +289,10 @@ async function researchInto(
       pitfalls?: string[];
       questionsForRequester?: string[];
     }>(
-      await client.messages.create({
+      await createWithRetry(client, {
         model: COMPARE_MODEL,
-        max_tokens: 6000,
+        // 6000 cut the structured result short on most requests (prod logs, Dec 20–21): the user got nothing.
+        max_tokens: 16000,
         tools: [
           {
             name: 'return_research',
@@ -302,6 +303,7 @@ async function researchInto(
                 summary: { type: 'string', description: 'Hebrew summary of what similar buyers required.' },
                 similarCases: {
                   type: 'array',
+                  maxItems: 8,
                   items: {
                     type: 'object',
                     properties: { title: { type: 'string' }, url: { type: 'string' }, relevance: { type: 'string' } },
@@ -310,6 +312,7 @@ async function researchInto(
                 },
                 suggestedFeatures: {
                   type: 'array',
+                  maxItems: 10,
                   items: {
                     type: 'object',
                     properties: {
@@ -321,9 +324,9 @@ async function researchInto(
                     required: ['feature', 'priority', 'why', 'sourceUrls'],
                   },
                 },
-                typicalRequirements: { type: 'array', items: { type: 'string' }, description: 'Standards, SLA, warranty — Hebrew.' },
-                pitfalls: { type: 'array', items: { type: 'string' } },
-                questionsForRequester: { type: 'array', items: { type: 'string' } },
+                typicalRequirements: { type: 'array', maxItems: 12, items: { type: 'string' }, description: 'Standards, SLA, warranty — Hebrew, one short line each.' },
+                pitfalls: { type: 'array', maxItems: 8, items: { type: 'string' } },
+                questionsForRequester: { type: 'array', maxItems: 8, items: { type: 'string' } },
               },
               required: ['summary', 'similarCases', 'suggestedFeatures', 'typicalRequirements', 'pitfalls', 'questionsForRequester'],
             },
@@ -336,7 +339,8 @@ async function researchInto(
             content:
               `Category: ${r.category}\n\n## Findings\n${findings}\n\n## Sources (cite ONLY these URLs)\n` +
               r.sources.map((s) => `- ${s.url} — ${s.title}`).join('\n') +
-              '\n\nWrite in Hebrew. These are IDEAS for the requester, not requirements.',
+              '\n\nWrite in Hebrew. These are IDEAS for the requester, not requirements. Keep each item to one or two ' +
+              'short sentences and stay within the item limits.',
           },
         ],
       }),

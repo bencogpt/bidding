@@ -14,6 +14,18 @@ export function israelYear(ms: number): number {
   return Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', year: 'numeric' }).format(new Date(ms)));
 }
 
+/** The Israel-time calendar date of an instant, zero-padded: { yyyy: '2026', mm: '01', dd: '07' }. */
+export function israelDateParts(ms: number): { yyyy: string; mm: string; dd: string } {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Jerusalem',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date(ms));
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+  return { yyyy: get('year'), mm: get('month'), dd: get('day') };
+}
+
 const draw = (random: () => number) => 1 + Math.floor(random() * BID_NUMBER_MAX);
 
 const RANDOM_TRIES = 20;

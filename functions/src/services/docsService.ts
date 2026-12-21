@@ -17,6 +17,7 @@ import { docPlainText } from './docText.js';
 import { bodyToHtml, escapeHtml, rtlifyExportedHtml } from './docHtml.js';
 import { groupSessions, sampleSessions, type RevisionMeta } from './scoreCalc.js';
 import { permissionsToLock } from './docLock.js';
+import { caseFolderOrRoot, moveIntoFolder } from './driveFolders.js';
 
 // drive.file = access only to files the app creates. Non-sensitive → no OAuth verification
 // needed. (We create the tender doc from the template text rather than copying a foreign file,
@@ -111,13 +112,15 @@ export async function generateTenderDocument(
   }
 
   const { drive, docs } = googleClients();
+  // The case's folder: OBS/<yyyy>/<mm>/<dd> by its creation date (driveFolders.ts). Best effort.
+  const folder = await caseFolderOrRoot(drive, tender.createdAt ?? Date.now());
 
   // Preferred: copy the system-owned template Doc (app-created → drive.file can copy it),
   // preserving its Google Docs formatting, then replace {{placeholders}} with the params.
   if (template.googleTemplateDocId) {
     const copy = await drive.files.copy({
       fileId: template.googleTemplateDocId,
-      requestBody: { name: tender.title },
+      requestBody: { name: tender.title, ...(folder ? { parents: [folder] } : {}) },
       fields: 'id',
     });
     const docId = copy.data.id!;
@@ -141,6 +144,10 @@ export async function generateTenderDocument(
   // Fallback (no template Doc yet): create a new Doc from the bodyTemplate text.
   const created = await docs.documents.create({ requestBody: { title: tender.title } });
   const docId = created.data.documentId!;
+  if (folder) {
+    // documents.create can't set a parent: move it from My Drive root into the case's folder.
+    await moveIntoFolder(drive, docId, folder).catch((e) => console.warn('moving the new doc failed:', (e as Error).message));
+  }
   const filled = fillTemplate(template.bodyTemplate || tender.title, {
     title: tender.title,
     ...tender.params,
@@ -413,9 +420,11 @@ export async function copyTenderDocument(tender: TenderDoc): Promise<GeneratedDo
   }
   if (!tender.googleDocId) throw new Error('Tender has no googleDocId to copy.');
   const { drive } = googleClients();
+  // A copy stays beside the case's document, in the case's folder.
+  const folder = await caseFolderOrRoot(drive, tender.createdAt ?? Date.now());
   const copy = await drive.files.copy({
     fileId: tender.googleDocId,
-    requestBody: { name: tender.title },
+    requestBody: { name: tender.title, ...(folder ? { parents: [folder] } : {}) },
     fields: 'id',
     supportsAllDrives: true,
   });
