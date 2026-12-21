@@ -116,6 +116,7 @@ export default function TenderWorkspace() {
   const [onBehalf, setOnBehalf] = useState<ApprovalRowAction | null>(null);
   const [onBehalfError, setOnBehalfError] = useState('');
   const [publishOpen, setPublishOpen] = useState(false);
+  const [supplierSearching, setSupplierSearching] = useState(false);
   // Continuing without the AI review when it was unavailable at the final check (plan G-D5).
   const [continueOpen, setContinueOpen] = useState(false);
   const [continueError, setContinueError] = useState('');
@@ -459,6 +460,7 @@ export default function TenderWorkspace() {
         <PublishDialog
           count={publishPick.length}
           busy={busy}
+          closeWarning={supplierSearching ? t('ws.closeWhileSearching') : undefined}
           onClose={() => setPublishOpen(false)}
           onPublish={() => {
             setPublishOpen(false);
@@ -475,6 +477,7 @@ export default function TenderWorkspace() {
             canManage={isManager}
             pendingSupplierIds={pendingSuppliers}
             onSelect={setPublishPick}
+            onSearchingChange={setSupplierSearching}
           />
         </PublishDialog>
       )}

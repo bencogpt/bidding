@@ -416,6 +416,8 @@
   "ws.externalStatus.no_tags": "יש להגדיר תגיות תחום למכרז כדי לחפש ספקים חיצוניים.",
   "ws.externalStatus.failed": "החיפוש נכשל. נסו שוב בעוד כמה דקות.",
   "ws.externalStatus.ok": "",
+  "ws.externalError": "החיפוש נכשל ולא התקבלה תשובה. נסו שוב.",
+  "ws.closeWhileSearching": "חיפוש הספקים עדיין רץ. לסגור ולבטל את התוצאות?",
   "ws.govSource": "מקור",
   "ws.noGovRecord": "לא נמצא תיעוד לעבודה מול הממשלה",
   "ws.sendForApproval": "אשר ושלח לאישור הצוות",
